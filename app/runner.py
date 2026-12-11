@@ -94,7 +94,13 @@ class Runner:
                 downloaders=downloaders,
                 settings=Settings(save_path=cfg["save_path"], tag=cfg["tag"], max_adds=cfg["max_adds"],
                                   max_deletes=cfg["max_deletes"], delete_files=cfg["delete_files"],
-                                  auto_takeover=cfg["auto_takeover"]),
+                                  auto_takeover=cfg["auto_takeover"], pick_policy=cfg["pick_policy"],
+                                  min_free_gib=cfg["min_free_gib"],
+                                  downloader_min_free_gib={
+                                      d["name"]: d["min_free_gib"]
+                                      for d in cfg["downloaders"]
+                                      if d.get("min_free_gib") is not None
+                                  }),
                 state=self.store.load_state(),
                 persist=self.store.save_state,
                 plugin_version=VERSION,
@@ -105,7 +111,8 @@ class Runner:
             report["action_counts"] = site.last_counts
             if not self._stop.is_set():
                 # 每轮一次、只读：各下载器连得上没有、剩余空间（面板的「下载器」卡）
-                report["downloaders"] = downloaders_mod.capture(downloaders, cfg["save_path"], report.get("errors"))
+                report["downloaders"] = downloaders_mod.capture(downloaders, cfg["save_path"], report.get("errors"),
+                                                                free_cache=engine.last_free)
         except Exception as err:
             # 兜底：只记异常类型（异常原文可能带地址）
             log.error("[可乐保种组] 本轮异常中止：%s", type(err).__name__)

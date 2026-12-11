@@ -309,18 +309,23 @@ def _instance(dl: Any) -> Any:
     return getattr(dl, "_mp", None)
 
 
-def capture(downloaders: List[Any], save_path: str, errors: List[str]) -> List[Dict[str, Any]]:
+def capture(downloaders: List[Any], save_path: str, errors: List[str],
+            free_cache: Optional[Dict[str, Optional[int]]] = None) -> List[Dict[str, Any]]:
     """一轮结束后每台下载器的只读快照（给面板的「下载器」卡）：连得上没有、剩余空间。
-    每轮只读一次；只放名字、类型、是否连得上、剩余字节数，不放地址与用户名。"""
+    每轮只读一次（执行器已读过时直接复用 ``free_cache``）；只放名字、类型、是否连得上、剩余字节数，不放地址与用户名。"""
     failed = {str(e).split(":", 1)[0] for e in errors or []}
+    cache = free_cache or {}
     out = []
     for dl in downloaders:
         inst = _instance(dl)
         client = getattr(inst, "qbc", None) or getattr(inst, "trc", None)
         reachable = client is not None and dl.name not in failed
-        free = None
-        if client is not None and hasattr(inst, "free_space"):
+        if dl.name in cache:
+            free = cache[dl.name]
+        elif client is not None and hasattr(inst, "free_space"):
             free = inst.free_space(save_path)
+        else:
+            free = None
         out.append({"name": dl.name, "type": getattr(dl, "type", ""), "reachable": reachable, "free_bytes": free})
     return out
 

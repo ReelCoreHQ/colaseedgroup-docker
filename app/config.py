@@ -21,7 +21,14 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 from .seedgroup.clients import norm_path
-from .seedgroup.engine import HARD_MAX_ADDS, HARD_MAX_DELETES
+from .seedgroup.engine import (
+    DEFAULT_MIN_FREE_GIB,
+    DEFAULT_PICK_POLICY,
+    HARD_MAX_ADDS,
+    HARD_MAX_DELETES,
+    MAX_MIN_FREE_GIB,
+    PICK_POLICIES,
+)
 
 DEFAULT_SITE = "https://www.colapt.com"
 DEFAULT_TAG = "可乐保种组"
@@ -48,6 +55,8 @@ DEFAULTS: Dict[str, Any] = {
     "max_deletes": 5,
     "delete_files": True,
     "auto_takeover": False,
+    "pick_policy": DEFAULT_PICK_POLICY,
+    "min_free_gib": DEFAULT_MIN_FREE_GIB,
 }
 
 
@@ -65,6 +74,16 @@ def _int(value: Any, default: int, low: int, high: int) -> int:
         number = int(value)
     except (TypeError, ValueError):
         number = default
+    return max(low, min(high, number))
+
+
+def _opt_int(value: Any, low: int, high: int) -> Optional[int]:
+    if value is None or (isinstance(value, str) and not value.strip()) or isinstance(value, bool):
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
     return max(low, min(high, number))
 
 
@@ -142,6 +161,9 @@ def normalize(raw: Dict[str, Any]) -> Dict[str, Any]:
     cfg["max_deletes"] = _int(raw.get("max_deletes"), 5, 0, HARD_MAX_DELETES)
     cfg["delete_files"] = bool(raw.get("delete_files", True))
     cfg["auto_takeover"] = bool(raw.get("auto_takeover", False))
+    policy = str(raw.get("pick_policy") or "").strip()
+    cfg["pick_policy"] = policy if policy in PICK_POLICIES else DEFAULT_PICK_POLICY
+    cfg["min_free_gib"] = _int(raw.get("min_free_gib"), DEFAULT_MIN_FREE_GIB, 0, MAX_MIN_FREE_GIB)
     downloaders: List[Dict[str, Any]] = []
     names = set()
     for item in (raw.get("downloaders") or [])[:MAX_DOWNLOADERS]:
@@ -160,6 +182,7 @@ def normalize(raw: Dict[str, Any]) -> Dict[str, Any]:
             "url": _downloader_url(item.get("url")),
             "username": str(item.get("username") or ""),
             "password": str(item.get("password") or ""),
+            "min_free_gib": _opt_int(item.get("min_free_gib"), 0, MAX_MIN_FREE_GIB),
         })
     cfg["downloaders"] = downloaders
     return cfg
@@ -171,7 +194,7 @@ def public_view(cfg: Dict[str, Any]) -> Dict[str, Any]:
     out["api_key_set"] = bool(cfg.get("api_key"))
     out["downloaders"] = [
         {"name": d["name"], "type": d["type"], "url": d["url"], "username": d["username"],
-         "password_set": bool(d.get("password"))}
+         "password_set": bool(d.get("password")), "min_free_gib": d.get("min_free_gib")}
         for d in cfg.get("downloaders") or []
     ]
     return out
@@ -188,7 +211,7 @@ def merge_update(current: Dict[str, Any], body: Dict[str, Any]) -> Tuple[Dict[st
     notes: List[str] = []
     merged = dict(current)
     for key in ("enabled", "site_url", "save_path", "tag", "interval", "max_adds", "max_deletes", "delete_files",
-                "auto_takeover"):
+                "auto_takeover", "pick_policy", "min_free_gib"):
         if key in body:
             merged[key] = body[key]
     new_key = str(body.get("api_key") or "").strip()
