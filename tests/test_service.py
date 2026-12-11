@@ -401,6 +401,23 @@ class ConfigTests(unittest.TestCase):
         self.assertFalse(normalize(base_config())["auto_takeover"])
         self.assertTrue(public_view(cfg)["auto_takeover"])
 
+    def test_pick_policy_and_min_free_gib_saved_and_clamped(self):
+        cfg = normalize({})
+        self.assertEqual((cfg["pick_policy"], cfg["min_free_gib"]), ("most_free", 50))
+        cfg, _ = merge_update(normalize(base_config()), {"pick_policy": "manual", "min_free_gib": 120})
+        self.assertEqual((cfg["pick_policy"], cfg["min_free_gib"]), ("manual", 120))
+        self.assertEqual((public_view(cfg)["pick_policy"], public_view(cfg)["min_free_gib"]), ("manual", 120))
+        bad = normalize({"pick_policy": "unknown", "min_free_gib": -5})
+        self.assertEqual((bad["pick_policy"], bad["min_free_gib"]), ("most_free", 0))
+        # 每台下载器单独保留空间：留空为 None（沿用默认），填数字生效并钳制
+        per = normalize({"downloaders": [
+            {"name": "qb1", "type": "qbittorrent", "url": "http://10.0.0.1:8080", "min_free_gib": 200},
+            {"name": "qb2", "type": "qbittorrent", "url": "http://10.0.0.2:8080", "min_free_gib": ""},
+            {"name": "tr1", "type": "transmission", "url": "http://10.0.0.3:9091", "min_free_gib": -3},
+        ]})
+        self.assertEqual([d["min_free_gib"] for d in per["downloaders"]], [200, None, 0])
+        self.assertEqual([d["min_free_gib"] for d in public_view(per)["downloaders"]], [200, None, 0])
+
     def test_limits_clamped(self):
         cfg = normalize({"max_deletes": 500, "max_adds": -3, "interval": 1})
         self.assertEqual((cfg["max_deletes"], cfg["max_adds"], cfg["interval"]), (20, 0, 10))

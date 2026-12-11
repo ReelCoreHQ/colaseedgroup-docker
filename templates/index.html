@@ -121,8 +121,9 @@
   .fold-body { margin-top: var(--space-16); }
   h3 { margin: var(--space-24) 0 var(--space-12); font-size: var(--text-base); }
   .dl-row { display: grid; gap: var(--space-8); padding: var(--space-12); margin-bottom: var(--space-12); border: 1px solid var(--line); border-radius: var(--radius); }
-  .dl-fields { display: grid; grid-template-columns: 1fr 1.1fr 2fr 1.2fr 1.2fr; gap: var(--space-8); align-items: end; }
+  .dl-fields { display: grid; grid-template-columns: 1fr 1fr 1.8fr 1fr 1fr .9fr; gap: var(--space-8); align-items: end; }
   @media (max-width: 900px) { .dl-fields { grid-template-columns: 1fr 1fr; } .dl-fields .wide { grid-column: 1 / -1; } }
+  .dl-policy { margin-bottom: var(--space-16); }
   .dl-tools { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; }
   .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); margin-top: var(--space-24); }
   .account-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
@@ -300,10 +301,24 @@
   <section class="panel fold" id="fold-dl" aria-labelledby="dl-toggle">
     <div class="fold-head">
       <h2 class="fold-title"><button type="button" class="asg-toggle" id="dl-toggle" aria-expanded="false" aria-controls="dl-body"><svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>下载器 <span class="asg-meta" id="dl-summary"></span></button></h2>
-      <span data-hint="dls_hint" data-hint-label="下载器说明"><span class="tip-p">地址写容器能访问到的地址，例如 <code>http://192.168.1.10:8080</code>；Transmission 默认路径 <code>/transmission/rpc</code>。</span><span class="tip-p">密码留空 = 沿用已保存的（改了地址或用户名就要重填）。</span><span class="tip-p">多台时新种加到本服务管理最少的那台。</span></span>
+      <span data-hint="dls_hint" data-hint-label="下载器说明"><span class="tip-p">地址写容器能访问到的地址，例如 <code>http://192.168.1.10:8080</code>；Transmission 默认路径 <code>/transmission/rpc</code>。</span><span class="tip-p">密码留空 = 沿用已保存的（改了地址或用户名就要重填）。</span><span class="tip-p">每台可单独填保留空间（留空沿用默认）；选「手动顺序」时按此处从上到下顺位加种。</span></span>
     </div>
     <div class="fold-body" id="dl-body" hidden>
     <form id="dl-form" autocomplete="off" novalidate>
+      <div class="form-grid dl-policy">
+        <div class="field">
+          <span class="field-label"><label for="pick_policy">分配策略</label><span data-hint="pick_policy_hint" data-hint-label="分配策略说明">自动扣减正在下载种子的未落盘体积与本轮已加体积；所有下载器都不够空间时暂缓加种，不进退避。</span></span>
+          <select id="pick_policy" name="pick_policy" aria-describedby="pick_policy_hint">
+            <option value="most_free">剩余空间最多（推荐）</option>
+            <option value="manual">手动顺序（按下方先后顺位填满）</option>
+            <option value="least_count">保种数量最少</option>
+          </select>
+        </div>
+        <div class="field">
+          <span class="field-label"><label for="min_free_gib">默认保留空间（GiB）</label><span data-hint="min_free_gib_hint" data-hint-label="默认保留空间说明">默认 50，0 = 不额外留白。各下载器未单独填时按此值执行；有效剩余空间 − 本种体积低于此值则顺位下一台（qB 报默认保存目录所在盘）。</span></span>
+          <input id="min_free_gib" name="min_free_gib" type="number" min="0" max="100000" inputmode="numeric" aria-describedby="min_free_gib_hint">
+        </div>
+      </div>
       <div id="dls" role="group" aria-label="下载器列表"></div>
       <button type="button" class="secondary btn-sm" id="add-dl">添加下载器</button>
       <div class="form-actions">
@@ -385,8 +400,11 @@
       <div class="field wide"><label>地址</label><input data-k="url" placeholder="http://192.168.1.10:8080"></div>
       <div class="field"><label>用户名</label><input data-k="username" autocomplete="off"></div>
       <div class="field"><label>密码</label><input data-k="password" type="password" autocomplete="new-password"></div>
+      <div class="field"><label>保留空间（GiB）</label><input data-k="min_free_gib" type="number" min="0" max="100000" inputmode="numeric" placeholder="沿用默认"></div>
     </div>
     <div class="dl-tools">
+      <button type="button" class="secondary btn-sm" data-up>上移</button>
+      <button type="button" class="secondary btn-sm" data-down>下移</button>
       <button type="button" class="secondary btn-sm" data-test>测试连接</button>
       <button type="button" class="secondary danger btn-sm" data-rm>删除</button>
     </div>
@@ -925,6 +943,13 @@ async function testRow(row, btn) {
   }
 }
 let dlSeq = 0;
+function syncDlOrder() {
+  const rows = [...$("dls").children];
+  rows.forEach((row, idx) => {
+    row.querySelector("[data-up]").disabled = idx === 0;
+    row.querySelector("[data-down]").disabled = idx === rows.length - 1;
+  });
+}
 function dlRow(d = {}) {
   const node = $("dl-row").content.firstElementChild.cloneNode(true);
   const n = ++dlSeq;
@@ -936,13 +961,23 @@ function dlRow(d = {}) {
     else if (d[k] != null) el.value = d[k];
   }
   const name = () => node.querySelector('[data-k="name"]').value.trim() || `第 ${n} 台`;
+  const up = node.querySelector("[data-up]"), down = node.querySelector("[data-down]");
   const test = node.querySelector("[data-test]"), rm = node.querySelector("[data-rm]");
+  const labelBtns = () => {
+    const label = name();
+    up.setAttribute("aria-label", `上移下载器：${label}`);
+    down.setAttribute("aria-label", `下移下载器：${label}`);
+    test.setAttribute("aria-label", `测试连接：${label}`);
+    rm.setAttribute("aria-label", `删除下载器：${label}`);
+  };
+  up.onclick = () => { if (node.previousElementSibling) { $("dls").insertBefore(node, node.previousElementSibling); syncDlOrder(); markDirty("dl", true); up.focus(); } };
+  down.onclick = () => { if (node.nextElementSibling) { $("dls").insertBefore(node.nextElementSibling, node); syncDlOrder(); markDirty("dl", true); down.focus(); } };
   test.onclick = () => testRow(node, test);
-  rm.onclick = () => { markDirty("dl", true); const next = node.nextElementSibling || node.previousElementSibling; node.remove(); (next ? next.querySelector("input") : $("add-dl")).focus(); };
-  node.addEventListener("input", () => { test.setAttribute("aria-label", `测试连接：${name()}`); rm.setAttribute("aria-label", `删除下载器：${name()}`); });
-  test.setAttribute("aria-label", `测试连接：${name()}`);
-  rm.setAttribute("aria-label", `删除下载器：${name()}`);
+  rm.onclick = () => { markDirty("dl", true); const next = node.nextElementSibling || node.previousElementSibling; node.remove(); syncDlOrder(); (next ? next.querySelector("input") : $("add-dl")).focus(); };
+  node.addEventListener("input", labelBtns);
+  labelBtns();
   $("dls").appendChild(node);
+  syncDlOrder();
   return node;
 }
 // ---------------- 设置区块的展开 / 收起 ----------------
@@ -1015,6 +1050,8 @@ function fillSettings(c) {
   markDirty("cfg", false);
 }
 function fillDownloaders(c) {
+  $("pick_policy").value = c.pick_policy;
+  $("min_free_gib").value = c.min_free_gib;
   $("dls").innerHTML = "";
   (c.downloaders.length ? c.downloaders : [{}]).forEach((d) => dlRow(d));
   markDirty("dl", false);
@@ -1073,7 +1110,16 @@ async function save(ev) {
 }
 async function saveDownloaders(ev) {
   ev.preventDefault();
-  const body = {downloaders: [...$("dls").children].map(rowValues).filter((d) => d.name || d.url)};
+  const dls = [...$("dls").children].map((row) => {
+    const d = rowValues(row);
+    d.min_free_gib = d.min_free_gib === "" ? null : +d.min_free_gib;
+    return d;
+  }).filter((d) => d.name || d.url);
+  const body = {
+    pick_policy: $("pick_policy").value,
+    min_free_gib: +$("min_free_gib").value,
+    downloaders: dls,
+  };
   await postConfig("dl", body, $("dl-save"), $("dl-toast"), fillDownloaders);
 }
 $("cfg").addEventListener("submit", save);

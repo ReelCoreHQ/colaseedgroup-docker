@@ -79,6 +79,7 @@ SKIP_TEXT = {
     "downloader_not_selected": "记录的下载器已不在配置里",
     "delete_cap": "达到每轮删除上限，下轮再删",
     "add_cap": "达到每轮加种上限，下轮再加",
+    "no_space": "下载器剩余空间不足，暂缓加入",
     "takeover_cap": "达到每轮自动接管上限，下轮再接",
     "takeover_failed": "自动接管时打专用标签失败",
     "remove_failed": "删除失败",

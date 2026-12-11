@@ -1,12 +1,12 @@
 {
   "source": "ReelCoreHQ/moviepilot-plugin-colaseedgroup",
   "path": "plugins.v3/colaseedgroup",
-  "commit": "277bd2bfbe52af4689e0c5828ab43627e50a3452",
-  "plugin_version": "0.7.4",
+  "commit": "f2bf1a3f945bb70156f1053e22440ae87c71ebb7",
+  "plugin_version": "0.7.5",
   "files": {
-    "engine.py": "eb266489344a3301b45ca6805dd328d118fd71af9726dbcbad7278d3e23c05f2",
+    "engine.py": "235428d6d7f0fb91e5c65cc110668d7068105643a819fa5e8d2ed3159827d39a",
     "site.py": "95f0e33981b82f8c337cce19aec3342dc053ba76e3693aac57090cad9ef6020e",
-    "clients.py": "c0013e79e9116b447fda209978c5acfb864074af3647c31d9a741788f1114f19",
+    "clients.py": "69d180a4fb67e3cdef0b1e74f1b34017bdec18fe6838f1f858a935bc94516eda",
     "torrent.py": "e6a68566c51d8bb22ad717ec69059997dfae56ffa30fc39dfe1286122d68d849"
   }
 }
